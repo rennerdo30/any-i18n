@@ -107,12 +107,16 @@ immediately and only new text is sent to the model.
 
 ### Execution settings
 
+Open **Settings → Translation provider → Advanced** to adjust direct provider requests.
+
 | Setting | Range | Local default | Cloud default |
 | --- | --- | --- | --- |
 | Strings per request | 1–50 | 10 | 20 |
 | Parallel requests | 1–10 | 1 | 4 |
 
 A request is also capped at about 6,000 characters, whatever the batch size.
+**Temperature** is an optional override from 0 to 2, saved for the selected provider, endpoint,
+and model. Clear it to use **Automatic**. Leave it blank for OpenAI models that require their default.
 
 ### Image translation
 

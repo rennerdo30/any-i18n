@@ -66,17 +66,27 @@
         <p class="hint" data-i18n="optionsApiKeyHint"></p>
       </div>
 
-      <div class="field-pair" data-for="direct">
+      <details class="advanced" data-for="direct">
+        <summary data-i18n="optionsAdvancedLabel">Advanced</summary>
         <div class="field">
-          <label for="batch-size" data-i18n="optionsBatchLabel">Strings per request</label>
-          <input type="number" id="batch-size" min="1" max="50" step="1">
+          <label for="temperature" data-i18n="optionsTemperatureLabel">Temperature</label>
+          <input type="number" id="temperature" min="0" max="2" step="any" placeholder="Automatic"
+            data-i18n-placeholder="optionsTemperatureAutomatic" aria-describedby="temperature-hint temperature-error">
+          <p class="hint" id="temperature-hint" data-i18n="optionsTemperatureHint"></p>
+          <p class="hint error" id="temperature-error" data-i18n="optionsTemperatureInvalid" role="alert" hidden></p>
         </div>
-        <div class="field">
-          <label for="parallel" data-i18n="optionsParallelLabel">Parallel requests</label>
-          <input type="number" id="parallel" min="1" max="10" step="1">
+        <div class="field-pair">
+          <div class="field">
+            <label for="batch-size" data-i18n="optionsBatchLabel">Strings per request</label>
+            <input type="number" id="batch-size" min="1" max="50" step="1">
+          </div>
+          <div class="field">
+            <label for="parallel" data-i18n="optionsParallelLabel">Parallel requests</label>
+            <input type="number" id="parallel" min="1" max="10" step="1">
+          </div>
         </div>
-      </div>
-      <p class="hint" data-for="direct" data-i18n="optionsExecutionHint"></p>
+        <p class="hint" data-i18n="optionsExecutionHint"></p>
+      </details>
 
       <div class="row actions">
         <button type="button" id="test" class="btn btn-primary" data-i18n="actionTestConnection">Test connection</button>

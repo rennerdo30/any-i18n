@@ -21,6 +21,11 @@ from the extension's service worker through the OpenAI Chat Completions API, so 
 base URL, for example `https://openrouter.ai/api/v1`. The endpoint field accepts a bare host, a base
 ending in `/v1`, or the full `/v1/chat/completions` URL.
 
+Open **Translation provider → Advanced** to adjust batch size, parallel requests, and temperature.
+Temperature is optional and accepts 0 to 2. The override applies to the selected provider, endpoint,
+and model. Leave the field blank for **Automatic**, which uses the model default for OpenAI-compatible
+providers and keeps the normal LM Studio, Ollama, and DeepSeek preset behavior.
+
 ## Setting up a local model
 
 <Steps>

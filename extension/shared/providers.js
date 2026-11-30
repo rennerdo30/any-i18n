@@ -54,6 +54,7 @@ var AnyI18nProviders = (function() {
     apiKeys: {},
     batchSize: {},
     parallel: {},
+    temperatureOverrides: {},
     ocrMode: OCR_MODE_BUILTIN,
     ocrLanguages: 'eng',
     visionUrl: 'http://localhost:11434',
@@ -80,12 +81,21 @@ var AnyI18nProviders = (function() {
     return trimmed;
   }
 
+  function temperatureKey(target) {
+    return JSON.stringify([target.provider, chatEndpoint(target.baseUrl), target.model]);
+  }
+
+  function temperatureOverride(settings, target) {
+    var value = settings.temperatureOverrides[temperatureKey(target)];
+    if (Number.isFinite(value) && value >= 0 && value <= 2) return value;
+  }
+
   /**
    * Merge stored settings over the defaults and resolve the values for the active provider.
    */
   function resolve(stored) {
     var settings = Object.assign({}, DEFAULT_SETTINGS, stored || {});
-    ['urls', 'models', 'apiKeys', 'batchSize', 'parallel'].forEach(function(name) {
+    ['urls', 'models', 'apiKeys', 'batchSize', 'parallel', 'temperatureOverrides'].forEach(function(name) {
       settings[name] = Object.assign({}, (stored && stored[name]) || {});
     });
     if (!isKnownProvider(settings.provider)) settings.provider = DEFAULT_SETTINGS.provider;
@@ -93,7 +103,7 @@ var AnyI18nProviders = (function() {
     var provider = settings.provider;
     var preset = PROVIDERS[provider];
     var model = settings.models[provider];
-    return {
+    var resolved = {
       settings: settings,
       provider: provider,
       baseUrl: stripTrailingSlash(settings.urls[provider] || preset.url),
@@ -103,6 +113,8 @@ var AnyI18nProviders = (function() {
       batchSize: clamp(settings.batchSize[provider], LIMITS.batchSize, preset.batchSize),
       parallel: clamp(settings.parallel[provider], LIMITS.parallel, preset.parallel)
     };
+    resolved.temperature = temperatureOverride(settings, resolved);
+    return resolved;
   }
 
   /**
@@ -237,10 +249,11 @@ var AnyI18nProviders = (function() {
   }
 
   /**
-   * Keep the low temperature for the dedicated local and DeepSeek presets. Generic
-   * OpenAI-compatible endpoints and custom vision endpoints use the model's default.
+   * Use the explicit override when set. Automatic keeps the low temperature for
+   * supported local and DeepSeek presets and defers to other models' defaults.
    */
-  function samplingOptions(provider, model) {
+  function samplingOptions(provider, model, temperature) {
+    if (temperature !== undefined) return { temperature: temperature };
     if (!['lmstudio', 'ollama', 'deepseek'].includes(provider)) return {};
     if (/(^|\/)(gpt-[56]|o\d)/i.test(String(model || ''))) return {};
     return { temperature: 0.2 };
@@ -294,6 +307,8 @@ var AnyI18nProviders = (function() {
     DEFAULT_SETTINGS: DEFAULT_SETTINGS,
     isKnownProvider: isKnownProvider,
     resolve: resolve,
+    temperatureKey: temperatureKey,
+    temperatureOverride: temperatureOverride,
     chatEndpoint: chatEndpoint,
     modelsEndpoint: modelsEndpoint,
     authHeaders: authHeaders,

@@ -28,6 +28,8 @@
     refreshModels: document.getElementById('refresh-models'),
     apiKey: document.getElementById('api-key'),
     toggleKey: document.getElementById('toggle-key'),
+    temperature: document.getElementById('temperature'),
+    temperatureError: document.getElementById('temperature-error'),
     batchSize: document.getElementById('batch-size'),
     parallel: document.getElementById('parallel'),
     test: document.getElementById('test'),
@@ -95,6 +97,7 @@
     return {
       provider: provider,
       baseUrl: (el.url.value.trim() || Providers.PROVIDERS[provider].url).replace(/\/+$/, ''),
+      model: el.model.value.trim() || Providers.DEFAULT_MODELS[provider] || '',
       apiKey: el.apiKey.value.trim()
     };
   }
@@ -123,6 +126,13 @@
 
   // --- Rendering ---
 
+  function renderTemperature() {
+    var value = Providers.temperatureOverride(settings, draftTarget());
+    el.temperature.value = value === undefined ? '' : value;
+    el.temperature.removeAttribute('aria-invalid');
+    el.temperatureError.hidden = true;
+  }
+
   function renderProvider() {
     var provider = currentProvider();
     var preset = Providers.PROVIDERS[provider];
@@ -134,6 +144,7 @@
     el.model.value = settings.models[provider] || '';
     el.model.placeholder = Providers.DEFAULT_MODELS[provider] || '';
     el.apiKey.value = settings.apiKeys[provider] || '';
+    renderTemperature();
     el.batchSize.value = resolved.batchSize;
     el.parallel.value = resolved.parallel;
 
@@ -229,7 +240,27 @@
     save();
   });
 
-  [el.url, el.model, el.apiKey, el.batchSize, el.parallel, el.ocrLanguages,
+  [el.url, el.model].forEach(function(input) {
+    input.addEventListener('input', function() {
+      if (!settings) return;
+      renderTemperature();
+      scheduleSave();
+    });
+  });
+
+  el.temperature.addEventListener('input', function() {
+    if (!settings) return;
+    var valid = el.temperature.validity.valid;
+    el.temperature.setAttribute('aria-invalid', String(!valid));
+    el.temperatureError.hidden = valid;
+    if (!valid) return;
+    var key = Providers.temperatureKey(draftTarget());
+    var value = el.temperature.value === '' ? undefined : el.temperature.valueAsNumber;
+    setOrDelete(settings.temperatureOverrides, key, value);
+    scheduleSave();
+  });
+
+  [el.apiKey, el.batchSize, el.parallel, el.ocrLanguages,
     el.visionUrl, el.visionModel, el.visionKey].forEach(function(input) {
     input.addEventListener('input', scheduleSave);
   });

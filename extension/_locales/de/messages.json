@@ -270,6 +270,21 @@
   "actionHide": {
     "message": "Verbergen"
   },
+  "optionsAdvancedLabel": {
+    "message": "Erweitert"
+  },
+  "optionsTemperatureLabel": {
+    "message": "Temperatur"
+  },
+  "optionsTemperatureAutomatic": {
+    "message": "Automatisch"
+  },
+  "optionsTemperatureHint": {
+    "message": "Optional, von 0 bis 2. Gilt für diesen Endpunkt und dieses Modell. Leer lassen, wenn das Modell seinen Standardwert voraussetzt."
+  },
+  "optionsTemperatureInvalid": {
+    "message": "Gib eine Zahl von 0 bis 2 ein oder leere das Feld."
+  },
   "optionsBatchLabel": {
     "message": "Texte pro Anfrage"
   },
