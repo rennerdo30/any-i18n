@@ -237,11 +237,12 @@ var AnyI18nProviders = (function() {
   }
 
   /**
-   * Sampling options for a model. GPT-5 and o-series reasoning models reject any temperature
-   * other than the default, also behind OpenRouter-style "openai/" prefixes.
+   * Keep the low temperature for the dedicated local and DeepSeek presets. Generic
+   * OpenAI-compatible endpoints and custom vision endpoints use the model's default.
    */
-  function samplingOptions(model) {
-    if (/(^|\/)(gpt-5|o\d)/i.test(String(model || ''))) return {};
+  function samplingOptions(provider, model) {
+    if (!['lmstudio', 'ollama', 'deepseek'].includes(provider)) return {};
+    if (/(^|\/)(gpt-[56]|o\d)/i.test(String(model || ''))) return {};
     return { temperature: 0.2 };
   }
 

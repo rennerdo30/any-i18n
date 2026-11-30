@@ -108,13 +108,65 @@ test('replyContent and modelIds read OpenAI and Ollama shapes', () => {
   assert.deepEqual(plain(Providers.modelIds(null)), []);
 });
 
-test('samplingOptions omits temperature for reasoning models', () => {
-  assert.deepEqual(plain(Providers.samplingOptions('gpt-5-mini')), {});
-  assert.deepEqual(plain(Providers.samplingOptions('openai/gpt-5.4-mini')), {});
-  assert.deepEqual(plain(Providers.samplingOptions('o4-mini')), {});
-  assert.deepEqual(plain(Providers.samplingOptions('deepseek-v4-flash')), { temperature: 0.2 });
-  assert.deepEqual(plain(Providers.samplingOptions('qwen3')), { temperature: 0.2 });
-  assert.deepEqual(plain(Providers.samplingOptions('')), { temperature: 0.2 });
+test('samplingOptions preserves the temperature for dedicated provider presets', () => {
+  assert.deepEqual(plain(Providers.samplingOptions('deepseek', 'deepseek-v4-flash')), { temperature: 0.2 });
+  assert.deepEqual(plain(Providers.samplingOptions('ollama', 'qwen3')), { temperature: 0.2 });
+  assert.deepEqual(plain(Providers.samplingOptions('lmstudio', '')), { temperature: 0.2 });
+  assert.deepEqual(plain(Providers.samplingOptions('lmstudio', 'openai/gpt-5.4-mini')), {});
+  assert.deepEqual(plain(Providers.samplingOptions('lmstudio', 'openai/gpt-6-luna')), {});
+  assert.deepEqual(plain(Providers.samplingOptions('lmstudio', 'o4-mini')), {});
+});
+
+test('the service worker translates with default-only models on the first request', async () => {
+  const workerSource = readFileSync(new URL('../extension/background/service-worker.js', import.meta.url), 'utf8');
+  const requests = [];
+  const worker = {
+    chrome: {
+      runtime: { onInstalled: { addListener() {} }, onMessage: { addListener() {} } }
+    },
+    AbortController,
+    setTimeout,
+    clearTimeout,
+    async fetch(url, options) {
+      const body = JSON.parse(options.body);
+      requests.push({ url, body });
+      if ('temperature' in body) {
+        return new Response(JSON.stringify({
+          error: {
+            message: "Only the default (1) value is supported for 'temperature'.",
+            param: 'temperature'
+          }
+        }), { status: 400 });
+      }
+      const content = Array.isArray(body.messages[0].content) ? 'Settings' : '["Settings"]';
+      return Response.json({ choices: [{ message: { content } }] });
+    }
+  };
+  vm.runInNewContext(source, worker);
+  vm.runInContext(workerSource, worker);
+
+  for (const [model, baseUrl] of [
+    ['gpt-6-luna', 'https://api.openai.com'],
+    ['gateway/translation-alias', 'https://gateway.example/v1']
+  ]) {
+    const resolved = worker.AnyI18nProviders.resolve({
+      provider: 'openai',
+      models: { openai: model },
+      urls: { openai: baseUrl }
+    });
+    assert.deepEqual(plain(await worker.translateBatch(resolved, ['設定'], 'en')), ['Settings']);
+  }
+  assert.equal(await worker.extractWithVisionModel('data:image/png;base64,AA==', {
+    visionUrl: 'https://vision.example/v1',
+    visionModel: 'vision-alias'
+  }), 'Settings');
+
+  assert.deepEqual(requests.map(({ url, body }) => [url, body.model]), [
+    ['https://api.openai.com/v1/chat/completions', 'gpt-6-luna'],
+    ['https://gateway.example/v1/chat/completions', 'gateway/translation-alias'],
+    ['https://vision.example/v1/chat/completions', 'vision-alias']
+  ]);
+  assert.ok(requests.every(({ body }) => !Object.hasOwn(body, 'temperature')));
 });
 
 test('describeHttpError explains common statuses', () => {
