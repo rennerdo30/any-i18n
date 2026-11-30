@@ -120,10 +120,12 @@ and model. Clear it to use **Automatic**. Leave it blank for OpenAI models that 
 
 ### Image translation
 
-Right-click an image and choose **Translate image text**. Text extraction runs in one of two modes:
+Use **Translate image text** from an image's right-click menu to read text inside the image.
+The translation appears below the image. **Translate page** handles page text separately.
+Image text extraction runs in one of two modes:
 
 - **Built-in OCR** (default, Chrome and Edge): the bundled Tesseract.js engine runs in an offscreen
-  document. Set the OCR languages as `+`-joined Tesseract codes (`eng+deu+jpn`); language data is
+  document. Set the OCR languages to match the source image, such as `jpn+eng` for Japanese and English. Language data is
   downloaded once from the tessdata CDN and cached.
 - **Vision model**: any OpenAI-compatible endpoint with a vision-capable model (`qwen3-vl` via Ollama,
   GPT-5-family models). DeepSeek's hosted API is text only.

@@ -331,7 +331,7 @@
     "message": "Image translation"
   },
   "optionsImageHint": {
-    "message": "Right-click an image and choose “Translate image text”. The text is extracted first, then translated by the provider above."
+    "message": "Right-click an image and choose “Translate image text” to show the translation below it. Use this command separately from page translation."
   },
   "optionsOcrBuiltin": {
     "message": "Built-in OCR (Tesseract, runs in the browser)"
@@ -343,7 +343,7 @@
     "message": "OCR languages"
   },
   "optionsOcrLanguagesHint": {
-    "message": "Tesseract codes joined with +, e.g. eng+deu+jpn. Language data is downloaded once and cached."
+    "message": "Enter the languages written in the image. For Japanese and English, use jpn+eng. Language data is downloaded once and cached."
   },
   "optionsVisionUrlLabel": {
     "message": "Vision endpoint URL"

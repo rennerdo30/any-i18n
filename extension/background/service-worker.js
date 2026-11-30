@@ -870,6 +870,8 @@ if (browser.contextMenus) {
 // Image translation: extract text (bundled OCR or a vision model), then translate it
 // ---------------------------------------------------------------------------
 
+var offscreenSetup = null;
+
 function handleImageTranslation(srcUrl, tab) {
   var language;
   targetLanguageFor(tab.url).then(function(lang) {
@@ -1016,14 +1018,23 @@ function ensureOffscreenDocument() {
     return Promise.reject(new Error(t('errorOcrUnsupported', undefined,
       'The built-in OCR needs Chrome or Edge. Switch image text extraction to a vision model in the settings.')));
   }
-  return browser.offscreen.hasDocument().then(function(exists) {
-    if (exists) return undefined;
-    return browser.offscreen.createDocument({
-      url: 'offscreen/offscreen.html',
-      reasons: ['WORKERS'],
-      justification: 'Run the bundled Tesseract OCR engine for image translation'
+  if (!offscreenSetup) {
+    var path = 'offscreen/offscreen.html';
+    offscreenSetup = browser.runtime.getContexts({
+      contextTypes: ['OFFSCREEN_DOCUMENT'],
+      documentUrls: [browser.runtime.getURL(path)]
+    }).then(function(contexts) {
+      if (contexts.length) return undefined;
+      return browser.offscreen.createDocument({
+        url: path,
+        reasons: ['WORKERS'],
+        justification: 'Run the bundled Tesseract OCR engine for image translation'
+      });
+    }).finally(function() {
+      offscreenSetup = null;
     });
-  });
+  }
+  return offscreenSetup;
 }
 
 function extractWithBuiltinOcr(dataUrl, languages) {

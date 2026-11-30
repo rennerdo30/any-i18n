@@ -331,7 +331,7 @@
     "message": "Bildübersetzung"
   },
   "optionsImageHint": {
-    "message": "Rechtsklick auf ein Bild und „Bildtext übersetzen“ wählen. Der Text wird zuerst erkannt und dann vom obigen Anbieter übersetzt."
+    "message": "Rechtsklick auf ein Bild und „Bildtext übersetzen“ wählen. Die Übersetzung erscheint unter dem Bild. Dieser Befehl ist separat von der Seitenübersetzung."
   },
   "optionsOcrBuiltin": {
     "message": "Integrierte Texterkennung (Tesseract, läuft im Browser)"
@@ -343,7 +343,7 @@
     "message": "Sprachen der Texterkennung"
   },
   "optionsOcrLanguagesHint": {
-    "message": "Tesseract-Codes mit + verbunden, z. B. eng+deu+jpn. Die Sprachdaten werden einmal heruntergeladen und zwischengespeichert."
+    "message": "Gib die Sprachen ein, die im Bild vorkommen. Verwende für Japanisch und Englisch jpn+eng. Die Sprachdaten werden einmal heruntergeladen und zwischengespeichert."
   },
   "optionsVisionUrlLabel": {
     "message": "URL des Vision-Endpunkts"

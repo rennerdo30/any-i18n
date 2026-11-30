@@ -83,10 +83,11 @@ model. See [Translation Server](/any-i18n/guides/server/).
 
 Right-click an image and choose **Translate image text**. The text is extracted first, then translated
 by the selected provider and shown in a panel below the image (with the original text underneath).
+Use this command for each image whose text you want to read. **Translate page** handles page text.
 
 | Extraction mode | Needs | Notes |
 | --- | --- | --- |
-| Built-in OCR (default) | Chrome or Edge | Bundled Tesseract.js running in an offscreen document. Set the languages as `+`-joined Tesseract codes, e.g. `eng+deu+jpn`; the language data is downloaded once from the tessdata CDN and cached. |
+| Built-in OCR (default) | Chrome or Edge | Bundled Tesseract.js running in an offscreen document. Set the languages to match the text in the image, e.g. `jpn+eng` for Japanese and English. Language data is downloaded once from the tessdata CDN and cached. |
 | Vision model | an OpenAI-compatible endpoint with a vision model | For example `qwen3-vl` on Ollama. DeepSeek's hosted API is text only. |
 
 Results are cached per image URL, provider, model, extraction setup and language (up to 200 images).

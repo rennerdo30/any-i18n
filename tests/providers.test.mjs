@@ -5,12 +5,19 @@ import vm from 'node:vm';
 
 // The extension loads the file as a classic script; evaluate it the same way.
 const source = readFileSync(new URL('../extension/shared/providers.js', import.meta.url), 'utf8');
+const workerSource = readFileSync(new URL('../extension/background/service-worker.js', import.meta.url), 'utf8');
 const context = {};
 vm.runInNewContext(source, context);
 const Providers = context.AnyI18nProviders;
 
 // Values from the vm context have foreign prototypes; compare plain copies.
 const plain = (value) => JSON.parse(JSON.stringify(value));
+
+function loadWorker(globals) {
+  vm.runInNewContext(source, globals);
+  vm.runInContext(workerSource, globals);
+  return globals;
+}
 
 test('chatEndpoint accepts bare hosts, /v1 bases and full endpoints', () => {
   assert.equal(Providers.chatEndpoint('http://localhost:1234'), 'http://localhost:1234/v1/chat/completions');
@@ -141,9 +148,8 @@ test('resolve isolates temperature overrides by provider, endpoint and model', (
 });
 
 test('the service worker translates with default-only models on the first request', async () => {
-  const workerSource = readFileSync(new URL('../extension/background/service-worker.js', import.meta.url), 'utf8');
   const requests = [];
-  const worker = {
+  const worker = loadWorker({
     chrome: {
       runtime: { onInstalled: { addListener() {} }, onMessage: { addListener() {} } }
     },
@@ -164,9 +170,7 @@ test('the service worker translates with default-only models on the first reques
       const content = Array.isArray(body.messages[0].content) ? 'Settings' : '["Settings"]';
       return Response.json({ choices: [{ message: { content } }] });
     }
-  };
-  vm.runInNewContext(source, worker);
-  vm.runInContext(workerSource, worker);
+  });
 
   for (const [model, baseUrl] of [
     ['gpt-6-luna', 'https://api.openai.com'],
@@ -199,6 +203,38 @@ test('the service worker translates with default-only models on the first reques
   delete settings.temperatureOverrides[key];
   await worker.translateBatch(worker.AnyI18nProviders.resolve(settings), ['設定'], 'en');
   assert.ok(!Object.hasOwn(requests.at(-1).body, 'temperature'));
+});
+
+test('OCR creates one offscreen document for concurrent requests and reuses it', async () => {
+  let documentExists = false;
+  let creations = 0;
+  const worker = loadWorker({
+    chrome: {
+      runtime: {
+        onInstalled: { addListener() {} },
+        onMessage: { addListener() {} },
+        getURL: path => 'chrome-extension://test/' + path,
+        async getContexts(filter) {
+          assert.deepEqual(plain(filter), {
+            contextTypes: ['OFFSCREEN_DOCUMENT'],
+            documentUrls: ['chrome-extension://test/offscreen/offscreen.html']
+          });
+          return documentExists ? [{}] : [];
+        }
+      },
+      offscreen: {
+        async createDocument({ url }) {
+          assert.equal(url, 'offscreen/offscreen.html');
+          creations++;
+          documentExists = true;
+        }
+      }
+    }
+  });
+
+  await Promise.all([worker.ensureOffscreenDocument(), worker.ensureOffscreenDocument()]);
+  await worker.ensureOffscreenDocument();
+  assert.equal(creations, 1);
 });
 
 test('describeHttpError explains common statuses', () => {
