@@ -597,7 +597,7 @@ function chat(resolved, messages, timeoutMs, overrides) {
     body: JSON.stringify(Object.assign({
       model: target.model || 'local-model',
       messages: messages
-    }, Providers.samplingOptions(target.model)))
+    }, Providers.samplingOptions(target.provider, target.model)))
   }).then(function(response) {
     if (!response.ok) {
       return response.text().catch(function() { return ''; }).then(function(text) {
