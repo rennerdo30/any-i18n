@@ -270,6 +270,21 @@
   "actionHide": {
     "message": "Hide"
   },
+  "optionsAdvancedLabel": {
+    "message": "Advanced"
+  },
+  "optionsTemperatureLabel": {
+    "message": "Temperature"
+  },
+  "optionsTemperatureAutomatic": {
+    "message": "Automatic"
+  },
+  "optionsTemperatureHint": {
+    "message": "Optional, from 0 to 2. Applies to this endpoint and model. Leave blank if your model requires its default."
+  },
+  "optionsTemperatureInvalid": {
+    "message": "Enter a number from 0 to 2 or clear the field."
+  },
   "optionsBatchLabel": {
     "message": "Strings per request"
   },

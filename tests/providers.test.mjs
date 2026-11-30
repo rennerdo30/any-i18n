@@ -117,6 +117,29 @@ test('samplingOptions preserves the temperature for dedicated provider presets',
   assert.deepEqual(plain(Providers.samplingOptions('lmstudio', 'o4-mini')), {});
 });
 
+test('resolve isolates temperature overrides by provider, endpoint and model', () => {
+  const stored = { provider: 'openai', models: { openai: 'gpt-4.1-mini' } };
+  const target = Providers.resolve(stored);
+  const key = Providers.temperatureKey(target);
+  stored.temperatureOverrides = { [key]: 0 };
+  assert.equal(Providers.resolve(stored).temperature, 0);
+  assert.equal(Providers.resolve({
+    ...stored, urls: { openai: 'https://api.openai.com/v1/chat/completions/' }
+  }).temperature, 0);
+  assert.equal(Providers.resolve({ ...stored, models: { openai: 'gpt-6-luna' } }).temperature, undefined);
+  assert.equal(Providers.resolve({ ...stored, urls: { openai: 'https://gateway.example' } }).temperature, undefined);
+  assert.equal(Providers.resolve({
+    ...stored,
+    provider: 'lmstudio',
+    urls: { lmstudio: target.baseUrl },
+    models: { lmstudio: target.model }
+  }).temperature, undefined);
+  for (const invalid of [null, '0.2', -1, 2.1, Infinity]) {
+    stored.temperatureOverrides[key] = invalid;
+    assert.equal(Providers.resolve(stored).temperature, undefined);
+  }
+});
+
 test('the service worker translates with default-only models on the first request', async () => {
   const workerSource = readFileSync(new URL('../extension/background/service-worker.js', import.meta.url), 'utf8');
   const requests = [];
@@ -130,7 +153,7 @@ test('the service worker translates with default-only models on the first reques
     async fetch(url, options) {
       const body = JSON.parse(options.body);
       requests.push({ url, body });
-      if ('temperature' in body) {
+      if ('temperature' in body && body.model !== 'gpt-4.1-mini') {
         return new Response(JSON.stringify({
           error: {
             message: "Only the default (1) value is supported for 'temperature'.",
@@ -167,6 +190,15 @@ test('the service worker translates with default-only models on the first reques
     ['https://vision.example/v1/chat/completions', 'vision-alias']
   ]);
   assert.ok(requests.every(({ body }) => !Object.hasOwn(body, 'temperature')));
+
+  const settings = { provider: 'openai', models: { openai: 'gpt-4.1-mini' } };
+  const key = worker.AnyI18nProviders.temperatureKey(worker.AnyI18nProviders.resolve(settings));
+  settings.temperatureOverrides = { [key]: 0 };
+  await worker.translateBatch(worker.AnyI18nProviders.resolve(settings), ['設定'], 'en');
+  assert.equal(requests.at(-1).body.temperature, 0);
+  delete settings.temperatureOverrides[key];
+  await worker.translateBatch(worker.AnyI18nProviders.resolve(settings), ['設定'], 'en');
+  assert.ok(!Object.hasOwn(requests.at(-1).body, 'temperature'));
 });
 
 test('describeHttpError explains common statuses', () => {
