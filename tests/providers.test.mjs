@@ -14,6 +14,7 @@ const Providers = context.AnyI18nProviders;
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
 function loadWorker(globals) {
+  globals.chrome.i18n ||= { getMessage() { return ''; } };
   vm.runInNewContext(source, globals);
   vm.runInContext(workerSource, globals);
   return globals;
@@ -235,6 +236,159 @@ test('OCR creates one offscreen document for concurrent requests and reuses it',
   await Promise.all([worker.ensureOffscreenDocument(), worker.ensureOffscreenDocument()]);
   await worker.ensureOffscreenDocument();
   assert.equal(creations, 1);
+});
+
+test('rate limits distinguish quota and read retry hints without a model-name table', () => {
+  const headers = values => new Headers(values);
+  const info = (values, error, now = 0) =>
+    plain(Providers.rateLimitInfo(headers(values), JSON.stringify({ error }), now));
+  assert.deepEqual(info({ 'Retry-After': '2.5' }, {}), { delay: 2500 });
+  assert.deepEqual(info({ 'Retry-After': 'Thu, 01 Jan 1970 00:00:05 GMT' }, {}, 1000), { delay: 4000 });
+  assert.deepEqual(info({}, { message: 'Please try again in 186ms.' }), { delay: 186 });
+  assert.deepEqual(info({
+    'x-ratelimit-remaining-tokens': '0',
+    'x-ratelimit-reset-tokens': '1m2.5s',
+    'x-ratelimit-remaining-requests': '7',
+    'x-ratelimit-reset-requests': '5m'
+  }, {}), { delay: 62500 });
+  assert.deepEqual(info({ 'Retry-After': '2' }, { code: 'insufficient_quota' }), { quota: true });
+});
+
+test('temporary 429 pauses other workers, respects Retry-After, and Stop cancels a wait', async () => {
+  let now = 0;
+  let id = 0;
+  const timers = new Map();
+  const requests = [];
+  const worker = loadWorker({
+    chrome: { runtime: { onInstalled: { addListener() {} }, onMessage: { addListener() {} } } },
+    AbortController,
+    Date: class extends Date { static now() { return now; } },
+    Math: Object.assign(Object.create(Math), { random: () => 0 }),
+    setTimeout(callback, delay) {
+      timers.set(++id, { callback, at: now + delay });
+      return id;
+    },
+    clearTimeout: timer => timers.delete(timer),
+    async fetch(_url, { body }) {
+      requests.push({ model: JSON.parse(body).model, at: now });
+      if (requests.length === 1) return new Response('{}', { status: 429, headers: { 'Retry-After': '2' } });
+      return Response.json({ choices: [{ message: { content: 'ok' } }] });
+    }
+  });
+  const target = { baseUrl: 'https://api.example.com', model: 'gpt-6-luna' };
+  const first = worker.chat(target, []);
+  await new Promise(setImmediate);
+  const stop = new AbortController();
+  const waiting = assert.rejects(worker.chat(target, [], undefined, stop.signal), { name: 'AbortError' });
+  const other = worker.chat({ ...target, model: 'other' }, []);
+  assert.equal(await other, 'ok');
+  assert.deepEqual(requests.map(request => request.at), [0, 0]);
+  stop.abort();
+  await waiting;
+  now = 2000;
+  for (const [timer, { at, callback }] of timers) {
+    if (at <= now) {
+      timers.delete(timer);
+      callback();
+    }
+  }
+  assert.equal(await first, 'ok');
+  assert.deepEqual(requests, [
+    { model: 'gpt-6-luna', at: 0 }, { model: 'other', at: 0 }, { model: 'gpt-6-luna', at: 2000 }
+  ]);
+});
+
+test('a quota error stops queued work and keeps the translations already returned', async () => {
+  const state = {};
+  let calls = 0;
+  const worker = loadWorker({
+    chrome: {
+      runtime: { onInstalled: { addListener() {} }, onMessage: { addListener() {} } },
+      i18n: { getMessage() { return ''; } },
+      storage: { local: { async get(key) { return { [key]: state[key] }; }, async set(values) { Object.assign(state, values); } } }
+    },
+    AbortController,
+    clearTimeout,
+    setTimeout,
+    async fetch() {
+      if (++calls === 1) return Response.json({ choices: [{ message: { content: '["First translated"]' } }] });
+      return Response.json({ error: { code: 'insufficient_quota' } }, { status: 429 });
+    }
+  });
+  const result = await worker.translateDirect(
+    { domain: 'example.com', language: 'en', keys: { a: 'First', b: 'Second', c: 'Third' } },
+    { baseUrl: 'https://api.example.com', model: 'gpt-6-luna', batchSize: 1, parallel: 1 }
+  );
+  assert.equal(calls, 2);
+  assert.equal(result.success, true);
+  assert.equal(result.failed, 2);
+  assert.match(result.error, /quota exhausted/);
+  assert.deepEqual(plain(state.translations['example.com'].en), { a: 'First translated' });
+});
+
+test('summaries include image text and recover when the provider rejects the input length', async () => {
+  const summarySource = readFileSync(new URL('../extension/background/page-summary.js', import.meta.url), 'utf8');
+  const url = 'https://example.com/page';
+  const session = {};
+  const requests = [];
+  const { promise: finished, resolve: finish } = Promise.withResolvers();
+  const worker = loadWorker({
+    chrome: {
+      runtime: { onInstalled: { addListener() {} }, onMessage: { addListener() {} } },
+      storage: {
+        local: { async get() { return { providerSettings: { provider: 'ollama' } }; } },
+        session: {
+          async get(key) { return { [key]: session[key] }; },
+          async set(values) {
+            Object.assign(session, structuredClone(values));
+            const state = session['pageSummary:1'];
+            if (state.status !== 'running') finish(state);
+          }
+        }
+      },
+      tabs: { async sendMessage(_tab, message) {
+        assert.equal(message.includeImages, true);
+        return {
+          url, title: 'Plan options', sourceLanguage: 'ja', truncated: false,
+          text: 'HEAD '.repeat(200) + 'END-OF-PAGE', imageCount: 3,
+          images: [{ url: 'banner', alt: 'Plan prices' }, { url: 'broken', alt: 'Other conditions' }]
+        };
+      } }
+    },
+    AbortController,
+    clearTimeout,
+    setTimeout,
+    async fetch(_url, { body }) {
+      const content = JSON.parse(body).messages[1].content;
+      const source = JSON.parse(content).source;
+      requests.push(source);
+      if (source.length >= 1000) {
+        return Response.json({ error: { code: 'context_length_exceeded' } }, { status: 400 });
+      }
+      const answer = source === 'Notes\n\nNotes' ? 'Final answer' : 'Notes';
+      return Response.json({ choices: [{ message: { content: answer } }] });
+    }
+  });
+  worker.fetchImageAsDataUrl = async url => {
+    if (url === 'broken') throw new Error('Not found');
+    return 'data:image/png;base64,AA==';
+  };
+  worker.extractImageText = async (_data, settings) => {
+    assert.equal(settings.ocrLanguages, 'jpn+eng');
+    return '料金 900円';
+  };
+  vm.runInContext(summarySource, worker);
+  await worker.PageSummary.start({ tabId: 1, url, language: 'en', includeImages: true });
+  const result = await finished;
+  assert.equal(result.status, 'done');
+  assert.equal(result.text, 'Final answer');
+  assert.equal(result.imageRead, 1);
+  assert.equal(result.imageFailed, 1);
+  assert.equal(result.imageSkipped, 1);
+  assert.match(requests[0], /END-OF-PAGE[\s\S]*料金 900円[\s\S]*Other conditions/);
+  assert.equal(requests.length, 4);
+  assert.equal((await worker.PageSummary.get({ tabId: 1, url })).text, 'Final answer');
+  assert.equal(await worker.PageSummary.get({ tabId: 1, url: 'https://example.com/new' }), null);
 });
 
 test('describeHttpError explains common statuses', () => {

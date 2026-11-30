@@ -310,6 +310,8 @@
           PageUi.hideProgress();
         } else if (result.cancelled) {
           PageUi.finishProgress(t('progressStopped', undefined, 'Stopped. What was translated so far stays.'));
+        } else if (result.error) {
+          PageUi.hideProgress();
         } else {
           PageUi.finishProgress(t('progressDone', [PageUi.languageLabel(result.language)],
             'Translated to ' + PageUi.languageLabel(result.language)));
@@ -322,6 +324,9 @@
           PageUi.notify(result.error || t('statusTranslateFailed', undefined, 'Translation failed.'), true);
         }
         return;
+      }
+      if (result.error && ownRequest && result.source !== 'dynamic' && !result.cancelled) {
+        PageUi.notify(result.error, true);
       }
     }
 
@@ -360,8 +365,52 @@
   }
 
   // Listen for messages from popup and background
+  function pageSummaryInput(includeImages) {
+    var images = new Map();
+    var body = document.body;
+    function addImage(source, alt) {
+      if (!source) return;
+      try {
+        var url = new URL(source, document.baseURI);
+        if (!['http:', 'https:', 'blob:', 'data:'].includes(url.protocol)) return;
+        if (!images.has(url.href)) images.set(url.href, { url: url.href, alt: alt || '' });
+      } catch (e) { /* Ignore malformed image URLs. */ }
+    }
+    if (includeImages && body) {
+      Array.prototype.forEach.call(document.images, function(image) {
+        if (image.getClientRects().length === 0) return;
+        var lazySource = image.getAttribute('data-src') || image.getAttribute('data-lazy-src') ||
+          image.getAttribute('data-original');
+        var source = image.currentSrc || image.getAttribute('src');
+        if (lazySource && (!source || /^(?:data:|.*(?:placeholder|spacer|blank)\.)/i.test(source))) source = lazySource;
+        addImage(source || lazySource, image.alt.slice(0, 500));
+      });
+      var elements = [body].concat(Array.from(body.querySelectorAll('*')));
+      elements.forEach(function(element) {
+        var background = window.getComputedStyle(element).backgroundImage;
+        if (!background.includes('url(') || element.getClientRects().length === 0) return;
+        var urls = background.matchAll(/url\("([^"]+)"\)|url\('([^']+)'\)|url\(([^)]+)\)/g);
+        for (var match of urls) addImage(match[1] || match[2] || match[3]);
+      });
+    }
+    var text = body ? body.innerText.trim() : '';
+    return {
+      url: location.href,
+      title: document.title.slice(0, 500),
+      sourceLanguage: document.documentElement.lang,
+      text: text.slice(0, 240000),
+      truncated: text.length > 240000,
+      imageCount: images.size,
+      images: Array.from(images.values()).slice(0, 40)
+    };
+  }
+
   browser.runtime.onMessage.addListener(function(message, sender, sendResponse) {
     switch (message.type) {
+      case 'GET_SUMMARY_INPUT':
+        sendResponse(pageSummaryInput(message.includeImages === true));
+        break;
+
       case MESSAGES.SCAN_PAGE:
         sendResponse(scanPage());
         break;

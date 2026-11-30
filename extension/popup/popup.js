@@ -42,6 +42,13 @@
     autoText: document.getElementById('auto-text'),
     autoToggle: document.getElementById('auto-toggle'),
     status: document.getElementById('status'),
+    summary: document.getElementById('summary'),
+    summaryStart: document.getElementById('summary-start'),
+    summaryStop: document.getElementById('summary-stop'),
+    summaryImages: document.getElementById('summary-images'),
+    summaryStatus: document.getElementById('summary-status'),
+    summaryCoverage: document.getElementById('summary-coverage'),
+    summaryOutput: document.getElementById('summary-output'),
     tools: document.getElementById('tools'),
     keyCount: document.getElementById('key-count'),
     scan: document.getElementById('scan-btn'),
@@ -53,6 +60,9 @@
   };
 
   var tabId = null;
+  var tabUrl = '';
+  var summaryReady = false;
+  var summaryState = null;
   var domain = '';
   var page = { isTranslated: false, busy: false, activeLanguage: null, keyCount: 0 };
   var progress = { done: 0, total: 0 };
@@ -188,6 +198,7 @@
     el.translated.hidden = page.busy || !page.isTranslated;
     el.translate.hidden = page.busy || (page.isTranslated && !showingOther);
     el.translate.disabled = !language;
+    el.summaryStart.disabled = !summaryReady || !language || (summaryState && summaryState.status === 'running');
     el.translateLabel.textContent = language
       ? t('actionTranslateTo', [languageName(language)], 'Translate to ' + languageName(language))
       : t('actionTranslate', undefined, 'Translate');
@@ -260,6 +271,72 @@
     browser.runtime.openOptionsPage();
     window.close();
   }
+
+  // --- Page summaries ---
+
+  function renderSummary(state) {
+    summaryState = state;
+    var running = state && state.status === 'running';
+    var status = '';
+    var coverage = [];
+    if (running) {
+      status = state.phase === 'images'
+        ? t('summaryReadingImages', [String(state.done), String(state.total)])
+        : state.phase === 'text'
+          ? t('summaryReadingText', [String(state.done + 1), String(state.total)])
+          : t('summaryWorking');
+    } else if (state && state.status === 'error') {
+      status = state.error;
+    } else if (state && state.status === 'cancelled') {
+      status = t('summaryStopped');
+    }
+    if (state && state.status === 'done') {
+      if (state.imageCount) coverage.push(t('summaryImageCoverage', [String(state.imageRead), String(state.imageCount)]));
+      if (state.imageFailed) coverage.push(t('summaryImageFailed', [String(state.imageFailed)]));
+      if (state.imageError) coverage.push(state.imageError);
+      if (state.imageSkipped) coverage.push(t('summaryImageSkipped', [String(state.imageSkipped)]));
+      if (state.truncated) coverage.push(t('summaryTextTruncated'));
+    }
+    el.summaryStart.disabled = !summaryReady || !selectedLanguage() || Boolean(running);
+    el.summaryImages.disabled = Boolean(running);
+    el.summaryStop.hidden = !running;
+    el.summaryStop.disabled = false;
+    el.summaryStatus.hidden = !status;
+    el.summaryStatus.textContent = status;
+    el.summaryCoverage.hidden = !coverage.length;
+    el.summaryCoverage.textContent = coverage.join(' ');
+    el.summaryOutput.hidden = !state || state.status !== 'done';
+    el.summaryOutput.textContent = state && state.status === 'done' ? state.text : '';
+  }
+
+  function summaryMessage(type) {
+    return {
+      type: type, tabId: tabId, url: tabUrl, language: selectedLanguage(),
+      includeImages: el.summaryImages.checked
+    };
+  }
+
+  el.summaryStart.addEventListener('click', function() {
+    renderSummary({ status: 'running', phase: 'read' });
+    toBackground(summaryMessage('START_PAGE_SUMMARY')).then(function(state) {
+      // Session-storage updates can arrive before the start acknowledgement.
+      if (!state || state.status !== 'running') renderSummary(state);
+    }).catch(function(error) {
+      renderSummary({ status: 'error', error: errorText(error) });
+    });
+  });
+  el.summaryStop.addEventListener('click', function() {
+    el.summaryStop.disabled = true;
+    toBackground(summaryMessage('STOP_PAGE_SUMMARY')).catch(function(error) {
+      renderSummary({ status: 'error', error: errorText(error) });
+    });
+  });
+
+  browser.storage.onChanged.addListener(function(changes, area) {
+    if (area !== 'session') return;
+    var change = changes['pageSummary:' + tabId];
+    if (change && change.newValue && change.newValue.url === tabUrl) renderSummary(change.newValue);
+  });
 
   // --- Actions ---
 
@@ -364,7 +441,7 @@
         } else if (result.cancelled) {
           showStatus(t('progressStopped', undefined, 'Stopped. What was translated so far stays.'), '');
         } else if (result.failed > 0) {
-          showStatus(t('statusFailedCount', [String(result.failed)]), 'error');
+          showStatus(result.error || t('statusFailedCount', [String(result.failed)]), 'error');
         }
       });
     }, 150);
@@ -468,6 +545,7 @@
   function showRestricted() {
     el.restricted.hidden = false;
     el.main.hidden = true;
+    el.summary.hidden = true;
     el.tools.hidden = true;
   }
 
@@ -492,6 +570,7 @@
       return;
     }
     domain = url.hostname;
+    tabUrl = tab.url;
     el.site.textContent = domain;
     el.autoText.textContent = t('popupAlwaysTranslate', [domain], 'Always translate ' + domain);
 
@@ -506,11 +585,15 @@
         return;
       }
       page = status;
+      summaryReady = true;
       var auto = (stored.autoTranslate || {})[domain];
       el.autoToggle.checked = Boolean(auto && auto.enabled);
       renderRecent(stored.recentLanguages);
       setLanguage(page.activeLanguage || (auto && auto.language) || stored.lastLanguage ||
         Languages.browserDefault(navigator.language));
+      toBackground(summaryMessage('GET_PAGE_SUMMARY')).then(function(state) {
+        if (!summaryState) renderSummary(state);
+      }).catch(function() {});
     });
   });
 })();

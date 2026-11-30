@@ -577,5 +577,90 @@
   },
   "shortcutNone": {
     "message": "not set"
+  },
+  "errorProviderQuota": {
+    "message": "Provider quota exhausted (429). Check your plan or billing."
+  },
+  "errorRateLimited": {
+    "message": "Provider rate limit reached (429). Wait before trying again."
+  },
+  "summaryStart": {
+    "message": "Summarize page"
+  },
+  "summaryIncludeImages": {
+    "message": "Include image text"
+  },
+  "summaryWorking": {
+    "message": "Preparing the page summary…"
+  },
+  "summaryReadingImages": {
+    "message": "Reading images… $ARG1$ of $ARG2$",
+    "placeholders": {
+      "arg1": {
+        "content": "$1"
+      },
+      "arg2": {
+        "content": "$2"
+      }
+    }
+  },
+  "summaryReadingText": {
+    "message": "Summarizing text… part $ARG1$ of $ARG2$",
+    "placeholders": {
+      "arg1": {
+        "content": "$1"
+      },
+      "arg2": {
+        "content": "$2"
+      }
+    }
+  },
+  "summaryStopped": {
+    "message": "Summary stopped."
+  },
+  "summaryImageCoverage": {
+    "message": "Read text from $ARG1$ of $ARG2$ images.",
+    "placeholders": {
+      "arg1": {
+        "content": "$1"
+      },
+      "arg2": {
+        "content": "$2"
+      }
+    }
+  },
+  "summaryImageFailed": {
+    "message": "$ARG1$ images could not be processed.",
+    "placeholders": {
+      "arg1": {
+        "content": "$1"
+      }
+    }
+  },
+  "summaryImageSkipped": {
+    "message": "$ARG1$ images were beyond the scan limit.",
+    "placeholders": {
+      "arg1": {
+        "content": "$1"
+      }
+    }
+  },
+  "summaryTextTruncated": {
+    "message": "Page text exceeded the summary limit and was shortened."
+  },
+  "summaryInterrupted": {
+    "message": "The summary was interrupted. Start it again."
+  },
+  "summaryServerOld": {
+    "message": "Update your any-i18n server to use page summaries."
+  },
+  "summaryEmptyReply": {
+    "message": "The provider returned an empty summary."
+  },
+  "summaryPageChanged": {
+    "message": "The page changed. Start another summary on the new page."
+  },
+  "summaryNoContent": {
+    "message": "There is no readable page or image text to summarize."
   }
 }

@@ -361,7 +361,7 @@
         if (applyResult && applyResult.success) {
           isTranslated = true;
           updateButton();
-          showStatus(msg, false);
+          showStatus(result.error ? msg + '. ' + result.error : msg, Boolean(result.error));
         } else {
           showStatus(t('errorApplyFailed', undefined, 'Applying the translation failed.'), true);
           updateButton();

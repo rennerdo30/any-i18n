@@ -58,6 +58,18 @@ The UI follows the browser language (English or German) and the system light or 
 - **Translate image text** (on images) reads and translates the text in the image; see
   [Image translation](/any-i18n/guides/providers/#image-translation).
 
+## Summarize a page
+
+Choose a language and click **Summarize page** in the popup. The extension sends the readable
+page text to the selected provider. Long pages are sent in sections, then combined into one
+summary. Keep **Include image text** selected to include text from images and CSS backgrounds
+using your configured image reader. With built-in OCR, the provider receives the extracted
+text. If you use a vision model, the configured vision endpoint receives the images.
+
+The popup reports how many images yielded text and whether anything was skipped. The scan
+covers up to 40 distinct image sources and 240,000 characters of page text. The result stays
+available when you reopen the popup for the same tab and page during the browser session.
+
 ## Comparing with the original
 
 Hovering translated text for a moment shows the original in a tooltip. Turn on **Underline translated

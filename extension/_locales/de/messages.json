@@ -577,5 +577,90 @@
   },
   "shortcutNone": {
     "message": "nicht festgelegt"
+  },
+  "errorProviderQuota": {
+    "message": "Anbieterkontingent aufgebraucht (429). Prüfe deinen Tarif oder die Abrechnung."
+  },
+  "errorRateLimited": {
+    "message": "Anbieterlimit erreicht (429). Warte kurz und versuche es erneut."
+  },
+  "summaryStart": {
+    "message": "Seite zusammenfassen"
+  },
+  "summaryIncludeImages": {
+    "message": "Bildtext einbeziehen"
+  },
+  "summaryWorking": {
+    "message": "Zusammenfassung wird vorbereitet …"
+  },
+  "summaryReadingImages": {
+    "message": "Bilder werden gelesen … $ARG1$ von $ARG2$",
+    "placeholders": {
+      "arg1": {
+        "content": "$1"
+      },
+      "arg2": {
+        "content": "$2"
+      }
+    }
+  },
+  "summaryReadingText": {
+    "message": "Text wird zusammengefasst … Teil $ARG1$ von $ARG2$",
+    "placeholders": {
+      "arg1": {
+        "content": "$1"
+      },
+      "arg2": {
+        "content": "$2"
+      }
+    }
+  },
+  "summaryStopped": {
+    "message": "Zusammenfassung gestoppt."
+  },
+  "summaryImageCoverage": {
+    "message": "Text in $ARG1$ von $ARG2$ Bildern erkannt.",
+    "placeholders": {
+      "arg1": {
+        "content": "$1"
+      },
+      "arg2": {
+        "content": "$2"
+      }
+    }
+  },
+  "summaryImageFailed": {
+    "message": "$ARG1$ Bilder konnten nicht verarbeitet werden.",
+    "placeholders": {
+      "arg1": {
+        "content": "$1"
+      }
+    }
+  },
+  "summaryImageSkipped": {
+    "message": "$ARG1$ Bilder lagen über dem Scanlimit.",
+    "placeholders": {
+      "arg1": {
+        "content": "$1"
+      }
+    }
+  },
+  "summaryTextTruncated": {
+    "message": "Der Seitentext überschritt das Limit und wurde gekürzt."
+  },
+  "summaryInterrupted": {
+    "message": "Die Zusammenfassung wurde unterbrochen. Starte sie erneut."
+  },
+  "summaryServerOld": {
+    "message": "Aktualisiere deinen any-i18n-Server, um Seiten zusammenzufassen."
+  },
+  "summaryEmptyReply": {
+    "message": "Der Anbieter hat eine leere Zusammenfassung zurückgegeben."
+  },
+  "summaryPageChanged": {
+    "message": "Die Seite hat sich geändert. Starte eine Zusammenfassung für die neue Seite."
+  },
+  "summaryNoContent": {
+    "message": "Es gibt keinen lesbaren Seiten- oder Bildtext zum Zusammenfassen."
   }
 }

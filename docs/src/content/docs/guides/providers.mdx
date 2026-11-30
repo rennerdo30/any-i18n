@@ -26,6 +26,11 @@ Temperature is optional and accepts 0 to 2. The override applies to the selected
 and model. Leave the field blank for **Automatic**, which uses the model default for OpenAI-compatible
 providers and keeps the normal LM Studio, Ollama, and DeepSeek preset behavior.
 
+Direct providers may return a temporary rate limit. The extension pauses requests to the same
+endpoint and model together, then retries within a bounded wait. Completed translations stay
+available if the provider still refuses requests. Check the provider account for quota or billing
+errors.
+
 ## Setting up a local model
 
 <Steps>

@@ -2,12 +2,12 @@ import json
 import logging
 import time
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from server.db import init_db, get_cached_batch, set_cached_batch, get_stats, get_languages
-from server.translator import translate_batch, translate_batch_generator
+from server.translator import summarize_text, translate_batch, translate_batch_generator
 from server.config import LLM_BACKEND
 
 log = logging.getLogger(__name__)
@@ -33,6 +33,33 @@ class TranslateRequest(BaseModel):
     keys: dict[str, str]  # { translation_key: source_text }
     language: str
     domain: str = ""
+
+
+class SummaryRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=14000)
+    title: str = Field(default="", max_length=500)
+    language: str = Field(min_length=1, max_length=100)
+    final: bool = True
+
+
+@app.post("/api/summarize")
+def summarize(req: SummaryRequest):
+    try:
+        text = summarize_text(req.text, req.title, req.language, req.final)
+    except Exception as error:
+        status = getattr(error, "status_code", None)
+        code = getattr(error, "code", None)
+        if code in ("context_length_exceeded", "context_window_exceeded") or status == 413:
+            raise HTTPException(413, "The provider rejected the input length.") from error
+        if status == 429:
+            raise HTTPException(429, "The provider rate limit or quota was reached. Check the provider account or try again later.") from error
+        if status in (401, 403):
+            raise HTTPException(status, "The provider refused access. Check the server credentials.") from error
+        log.warning("Summary provider failed (%s)", type(error).__name__)
+        raise HTTPException(502, "The configured provider could not complete the summary.") from error
+    if not text or not text.strip():
+        raise HTTPException(502, "The configured provider returned an empty summary.")
+    return {"summary": text}
 
 
 @app.middleware("http")

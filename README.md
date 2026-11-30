@@ -118,6 +118,26 @@ A request is also capped at about 6,000 characters, whatever the batch size.
 **Temperature** is an optional override from 0 to 2, saved for the selected provider, endpoint,
 and model. Clear it to use **Automatic**. Leave it blank for OpenAI models that require their default.
 
+When a direct endpoint returns a temporary rate limit, requests to that endpoint and model pause
+together. Retries follow the provider's wait hint or back off, with at most three retries and 20
+seconds of waiting per request. If the limit persists, completed translations stay applied and
+the extension reports the interruption. Quota and billing errors ask you to check the account.
+
+### Page summaries
+
+Choose a language in the popup, then select **Summarize page**. The configured provider receives
+the readable text of the current page. Long pages are summarized in parts and combined.
+
+**Include image text** is selected by default. The extension reads regular images and CSS
+background images using the configured OCR or vision extractor, then includes their text and
+descriptions in the summary. Built-in OCR runs in the browser and adds Japanese, Korean, or Chinese
+when the page declares one of those languages and OCR is set to English only. With vision selected,
+the image itself goes to the configured vision endpoint. Clear the checkbox for a text-only summary.
+
+The summary reports image coverage and any omissions. It processes up to 40 distinct image sources
+and 240,000 characters of readable page text. The popup keeps the result for the tab during the
+browser session. An any-i18n server needs a version with `POST /api/summarize`.
+
 ### Image translation
 
 Use **Translate image text** from an image's right-click menu to read text inside the image.

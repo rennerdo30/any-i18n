@@ -4,7 +4,7 @@ if (typeof browser === 'undefined') var browser = chrome;
 // Chrome runs this file as a service worker; Firefox loads shared/providers.js first through
 // background.scripts (see scripts/build.js).
 if (typeof AnyI18nProviders === 'undefined' && typeof importScripts === 'function') {
-  importScripts('../shared/providers.js', '../shared/languages.js');
+  importScripts('../shared/providers.js', '../shared/languages.js', 'page-summary.js');
 }
 
 /**
@@ -37,6 +37,9 @@ var IMAGE_FETCH_TIMEOUT_MS = 15000;
 var VISION_TIMEOUT_MS = 120000;
 var IMAGE_MAX_DIMENSION = 1600;      // Downscale larger images before OCR / vision
 var NO_TEXT_MARKER = 'NO_TEXT';
+var MAX_RATE_RETRIES = 3;
+var MAX_RATE_WAIT_MS = 20000;
+var providerCooldowns = new Map();
 
 var MENU_TRANSLATE_PAGE = 'anyi18n-translate-page';
 var MENU_TRANSLATE_IMAGE = 'anyi18n-translate-image';
@@ -194,6 +197,21 @@ browser.runtime.onMessage.addListener(function(message, sender, sendResponse) {
   if (!message || !message.type) return undefined;
 
   switch (message.type) {
+    case 'START_PAGE_SUMMARY':
+      PageSummary.start(message).then(sendResponse, function(error) {
+        sendResponse({ status: 'error', error: error.message });
+      });
+      return true;
+
+    case 'GET_PAGE_SUMMARY':
+      PageSummary.get(message).then(sendResponse, function() { sendResponse(null); });
+      return true;
+
+    case 'STOP_PAGE_SUMMARY':
+      PageSummary.stop(message);
+      sendResponse({ success: true });
+      return undefined;
+
     case 'GET_LANGUAGES':
       browser.storage.local.get('translations').then(function(stored) {
         var all = (stored && stored.translations) || {};
@@ -583,25 +601,90 @@ function translateViaServer(message, serverUrl) {
 // Translation: direct OpenAI-compatible provider
 // ---------------------------------------------------------------------------
 
-/** POST a chat-completions request and return the assistant text. */
-function chat(resolved, messages, timeoutMs, overrides) {
-  var target = overrides || resolved;
+function waitForProvider(delay, signal) {
+  if (signal && signal.aborted) return Promise.reject(signal.reason);
+  return new Promise(function(resolve, reject) {
+    var timer = setTimeout(function() {
+      if (signal) signal.removeEventListener('abort', cancel);
+      resolve();
+    }, delay);
+    function cancel() {
+      clearTimeout(timer);
+      reject(signal.reason);
+    }
+    if (signal) signal.addEventListener('abort', cancel, { once: true });
+  });
+}
+
+/** POST a chat completion. Share the provider cooldown across concurrent batches. */
+function chat(target, messages, timeoutMs, signal) {
+  var endpoint = Providers.chatEndpoint(target.baseUrl);
+  var model = target.model || 'local-model';
+  var scope = JSON.stringify([endpoint, model, target.apiKey || '']);
+  var retries = 0;
+  var waitBudget = MAX_RATE_WAIT_MS;
+
+  function send() {
+    if (signal && signal.aborted) return Promise.reject(signal.reason);
+    var cooldown = providerCooldowns.get(scope);
+    var now = Date.now();
+    if (cooldown && cooldown.until > now) {
+      var delay = cooldown.until - now + Math.floor(Math.random() * 250);
+      if (delay > waitBudget) return Promise.reject(cooldown.error);
+      waitBudget -= delay;
+      return waitForProvider(delay, signal).then(send);
+    }
+    if (cooldown) providerCooldowns.delete(scope);
+    return postChat(target, endpoint, model, messages, timeoutMs).catch(function(error) {
+      if (!error.rateLimited || error.quota) throw error;
+      var retryDelay = Number.isFinite(error.delay) ? Math.max(250, error.delay) : 1000 * Math.pow(2, retries + 1);
+      var until = Date.now() + retryDelay;
+      providerCooldowns.forEach(function(value, key) {
+        if (value.until <= Date.now()) providerCooldowns.delete(key);
+      });
+      var current = providerCooldowns.get(scope);
+      if (!current || until > current.until) providerCooldowns.set(scope, { until: until, error: error });
+      if (retries >= MAX_RATE_RETRIES) throw error;
+      retries++;
+      return send();
+    });
+  }
+  return send();
+}
+
+function postChat(target, endpoint, model, messages, timeoutMs) {
   var controller = new AbortController();
   var timer = setTimeout(function() { controller.abort(); }, timeoutMs || REQUEST_TIMEOUT_MS);
-  var endpoint = Providers.chatEndpoint(target.baseUrl);
 
   return fetch(endpoint, {
     method: 'POST',
     headers: Providers.authHeaders(target.apiKey),
     signal: controller.signal,
     body: JSON.stringify(Object.assign({
-      model: target.model || 'local-model',
+      model: model,
       messages: messages
     }, Providers.samplingOptions(target.provider, target.model, target.temperature)))
   }).then(function(response) {
     if (!response.ok) {
       return response.text().catch(function() { return ''; }).then(function(text) {
-        throw new Error(Providers.describeHttpError(response.status, text));
+        if (response.status === 429) {
+          var info = Providers.rateLimitInfo(response.headers, text, Date.now());
+          var error = new Error(info.quota
+            ? t('errorProviderQuota', undefined, 'Provider quota exhausted (429). Check your plan or billing.')
+            : t('errorRateLimited', undefined, 'Provider rate limit reached (429). Wait before trying again.'));
+          error.rateLimited = true;
+          error.stopProvider = true;
+          error.quota = info.quota;
+          error.delay = info.delay;
+          throw error;
+        }
+        var error = new Error(Providers.describeHttpError(response.status, text));
+        error.stopProvider = [401, 403, 404, 405].includes(response.status);
+        if (response.status === 400 || response.status === 413) {
+          error.contextLimit = response.status === 413 ||
+            /context_length_exceeded|maximum context length|context window exceeded/i.test(text);
+        }
+        throw error;
       });
     }
     return response.json();
@@ -619,8 +702,8 @@ function chat(resolved, messages, timeoutMs, overrides) {
   });
 }
 
-function translateOne(resolved, text, language) {
-  return chat(resolved, Providers.singleMessages(text, language)).then(function(content) {
+function translateOne(resolved, text, language, signal) {
+  return chat(resolved, Providers.singleMessages(text, language), undefined, signal).then(function(content) {
     var cleaned = Providers.cleanContent(content);
     return cleaned || null;
   });
@@ -630,9 +713,9 @@ function translateOne(resolved, text, language) {
  * Translate one batch. A reply that does not line up is retried once, then every string is
  * translated on its own. Returns an array aligned with `texts` (null for failures).
  */
-function translateBatch(resolved, texts, language) {
+function translateBatch(resolved, texts, language, signal) {
   function attempt() {
-    return chat(resolved, Providers.batchMessages(texts, language)).then(function(content) {
+    return chat(resolved, Providers.batchMessages(texts, language), undefined, signal).then(function(content) {
       return Providers.parseBatchReply(content, texts.length);
     });
   }
@@ -644,11 +727,22 @@ function translateBatch(resolved, texts, language) {
     var results = [];
     return texts.reduce(function(chain, text) {
       return chain.then(function() {
-        return translateOne(resolved, text, language)
-          .catch(function() { return null; })
+        return translateOne(resolved, text, language, signal)
+          .catch(function(error) {
+            if (error.stopProvider || (signal && signal.aborted)) throw error;
+            return null;
+          })
           .then(function(value) { results.push(value); });
       });
     }, Promise.resolve()).then(function() { return results; });
+  }).catch(function(error) {
+    if (!error.contextLimit || texts.length < 2) throw error;
+    var middle = Math.ceil(texts.length / 2);
+    return translateBatch(resolved, texts.slice(0, middle), language, signal).then(function(first) {
+      return translateBatch(resolved, texts.slice(middle), language, signal).then(function(second) {
+        return first.concat(second);
+      });
+    });
   });
 }
 
@@ -684,6 +778,7 @@ function translateDirect(message, resolved) {
     var translatedCount = 0;
     var failedCount = 0;
     var lastError = null;
+    var providerError = null;
 
     if (texts.length === 0) {
       return { success: true, translations: accumulated, cached: cachedCount, translated: 0 };
@@ -693,13 +788,15 @@ function translateDirect(message, resolved) {
     var workerCount = Math.min(resolved.parallel, queue.length);
     var total = texts.length;
     var token = message.token || {};
+    var retryController = new AbortController();
+    token.onCancel = function() { retryController.abort(); };
 
     function runWorker() {
-      if (token.cancelled) return Promise.resolve();
+      if (token.cancelled || providerError) return Promise.resolve();
       var batch = queue.shift();
       if (!batch) return Promise.resolve();
 
-      return translateBatch(resolved, batch, language).then(function(results) {
+      return translateBatch(resolved, batch, language, retryController.signal).then(function(results) {
         var fresh = {};
         batch.forEach(function(text, index) {
           var translated = results[index];
@@ -727,8 +824,13 @@ function translateDirect(message, resolved) {
           });
         });
       }).catch(function(error) {
+        if (token.cancelled || providerError) return;
         failedCount += batch.length;
         lastError = error;
+        if (error.stopProvider) {
+          providerError = error;
+          retryController.abort();
+        }
       }).then(runWorker);
     }
 
@@ -736,10 +838,12 @@ function translateDirect(message, resolved) {
     for (var i = 0; i < workerCount; i++) workers.push(runWorker());
 
     return Promise.all(workers).then(function() {
-      if (translatedCount === 0 && failedCount > 0) {
+      if (providerError) failedCount = total - translatedCount;
+      if (translatedCount === 0 && cachedCount === 0 && failedCount > 0) {
         return {
           success: false,
-          error: lastError ? lastError.message : t('errorNothingTranslated', undefined, 'Nothing could be translated.')
+          error: lastError ? lastError.message
+            : t('errorNothingTranslated', undefined, 'Nothing could be translated.')
         };
       }
       return {
@@ -748,6 +852,7 @@ function translateDirect(message, resolved) {
         cached: cachedCount,
         translated: translatedCount,
         failed: failedCount,
+        error: providerError ? providerError.message : undefined,
         total: total,
         done: translatedCount + failedCount
       };
@@ -1006,9 +1111,9 @@ function blobToDataUrl(blob) {
   });
 }
 
-function extractImageText(dataUrl, settings) {
+function extractImageText(dataUrl, settings, signal) {
   if (settings.ocrMode === Providers.OCR_MODE_VISION) {
-    return extractWithVisionModel(dataUrl, settings);
+    return extractWithVisionModel(dataUrl, settings, signal);
   }
   return extractWithBuiltinOcr(dataUrl, settings.ocrLanguages);
 }
@@ -1053,7 +1158,7 @@ function extractWithBuiltinOcr(dataUrl, languages) {
   });
 }
 
-function extractWithVisionModel(dataUrl, settings) {
+function extractWithVisionModel(dataUrl, settings, signal) {
   var target = {
     baseUrl: String(settings.visionUrl || '').replace(/\/+$/, ''),
     model: settings.visionModel,
@@ -1070,7 +1175,7 @@ function extractWithVisionModel(dataUrl, settings) {
       { type: 'image_url', image_url: { url: dataUrl } }
     ]
   }];
-  return chat(null, messages, VISION_TIMEOUT_MS, target).then(function(content) {
+  return chat(target, messages, VISION_TIMEOUT_MS, signal).then(function(content) {
     return Providers.cleanContent(content);
   });
 }
