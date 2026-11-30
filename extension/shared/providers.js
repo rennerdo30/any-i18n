@@ -269,8 +269,45 @@ var AnyI18nProviders = (function() {
     return content;
   }
 
+  /** OpenAI uses durations such as "1m2.5s" for rate-window resets. */
+  function durationMs(value) {
+    var parts = /^(?:(\d+(?:\.\d+)?)h)?(?:(\d+(?:\.\d+)?)m(?!s))?(?:(\d+(?:\.\d+)?)s)?(?:(\d+(?:\.\d+)?)ms)?$/i.exec(value || '');
+    if (!parts || !value) return undefined;
+    return (Number(parts[1] || 0) * 3600000 + Number(parts[2] || 0) * 60000 +
+      Number(parts[3] || 0) * 1000 + Number(parts[4] || 0));
+  }
+
+  function rateLimitInfo(headers, bodyText, now) {
+    var error;
+    try { error = JSON.parse(bodyText).error; } catch (e) { /* Some gateways send plain text. */ }
+    error = error || {};
+    var quotaCodes = ['insufficient_quota', 'billing_hard_limit_reached', 'billing_not_active'];
+    if (quotaCodes.includes(error.code) || quotaCodes.includes(error.type)) return { quota: true };
+
+    var retryAfter = (headers.get('Retry-After') || '').trim();
+    if (/^\d+(?:\.\d+)?$/.test(retryAfter)) return { delay: Number(retryAfter) * 1000 };
+    if (retryAfter) {
+      var date = Date.parse(retryAfter);
+      if (Number.isFinite(date)) return { delay: Math.max(0, date - now) };
+    }
+
+    var hint = /\btry again in\s+([\d.hms]+)\b/i.exec(error.message || '');
+    var delay = hint ? durationMs(hint[1]) : undefined;
+    if (Number.isFinite(delay)) return { delay: delay };
+
+    var resets = ['requests', 'tokens', 'project-tokens'].filter(function(bucket) {
+      return headers.get('x-ratelimit-remaining-' + bucket) === '0';
+    }).map(function(bucket) {
+      return durationMs(headers.get('x-ratelimit-reset-' + bucket));
+    }).filter(Number.isFinite);
+    return { delay: resets.length ? Math.max.apply(null, resets) : undefined };
+  }
+
   /** Describe an HTTP error from a provider with a hint on the usual cause. */
   function describeHttpError(status, bodyText) {
+    if (status === 404 && /model_not_found/.test(bodyText)) {
+      return 'Model unavailable (404). Check the model name and whether your API key can access it.';
+    }
     var detail = bodyText ? ' - ' + String(bodyText).substring(0, 200) : '';
     var hints = {
       401: 'Authentication failed (401). Check the API key.',
@@ -319,6 +356,7 @@ var AnyI18nProviders = (function() {
     cleanContent: cleanContent,
     parseBatchReply: parseBatchReply,
     replyContent: replyContent,
+    rateLimitInfo: rateLimitInfo,
     samplingOptions: samplingOptions,
     describeHttpError: describeHttpError,
     modelIds: modelIds

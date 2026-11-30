@@ -73,6 +73,20 @@
       <p id="status" class="status" role="status" aria-live="polite" hidden></p>
     </section>
 
+    <section id="summary" class="summary">
+      <div class="summary-actions">
+        <button id="summary-start" class="btn btn-secondary" type="button" data-i18n="summaryStart" disabled>Summarize page</button>
+        <button id="summary-stop" class="btn btn-quiet" type="button" data-i18n="actionStop" hidden>Stop</button>
+        <label class="summary-images">
+          <input id="summary-images" type="checkbox" checked>
+          <span data-i18n="summaryIncludeImages">Include image text</span>
+        </label>
+      </div>
+      <p id="summary-status" class="hint" role="status" aria-live="polite" hidden></p>
+      <p id="summary-coverage" class="hint" hidden></p>
+      <div id="summary-output" class="summary-output" tabindex="0" hidden></div>
+    </section>
+
     <details id="tools" class="tools">
       <summary>
         <svg class="chevron" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg>
