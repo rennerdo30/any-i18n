@@ -57,16 +57,18 @@ browser.runtime.onInstalled.addListener(function(details) {
   if (details.reason === 'install') {
     browser.storage.local.set({
       settings: {
-        enabled: true,
-        autoScan: true
+        enabled: true
       },
-      translations: {},
-      domainKeys: {}
+      translations: {}
     });
     indexBundledTranslations();
     // First run: the settings page detects local models and walks through the setup.
     browser.tabs.create({ url: browser.runtime.getURL('options/options.html?welcome=1') });
   }
+
+  // Older versions persisted scraped text for every visited site under `domainKeys`, which grew
+  // unbounded and caused browser-wide stalls on page load. Remove it if present.
+  browser.storage.local.remove('domainKeys');
 
   // Installs from before direct providers existed keep using the translation server.
   browser.storage.local.get(SETTINGS_KEY).then(function(stored) {
@@ -77,6 +79,12 @@ browser.runtime.onInstalled.addListener(function(details) {
 
   createContextMenus();
 });
+
+if (browser.runtime.onStartup) {
+  browser.runtime.onStartup.addListener(function() {
+    browser.storage.local.remove('domainKeys');
+  });
+}
 
 function createContextMenus() {
   if (!browser.contextMenus) return;

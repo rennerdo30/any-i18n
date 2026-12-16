@@ -64,8 +64,6 @@
       collectedKeys[textNodes[i].key] = textNodes[i].originalText;
     }
 
-    // Persist keys for this domain
-    StorageManager.setDomainKeys(currentDomain, collectedKeys);
     isScanned = true;
 
     return {
@@ -354,6 +352,7 @@
    * Export collected keys in _keys.json format.
    */
   function exportKeys() {
+    if (!isScanned) scanPage();
     return {
       _meta: {
         domain: currentDomain,
@@ -416,6 +415,7 @@
         break;
 
       case MESSAGES.GET_KEYS:
+        if (!isScanned) scanPage();
         sendResponse({ keys: collectedKeys });
         break;
 
@@ -478,18 +478,7 @@
     handleNavigation: handleNavigation
   };
 
-  // Auto-translate takes priority, then autoScan
-  StorageManager.getAutoTranslate(currentDomain).then(function(config) {
-    if (config && config.enabled && config.language) {
-      checkAutoTranslate();
-    } else {
-      // Fall back to auto-scan
-      StorageManager.getSettings().then(function(settings) {
-        if (settings.enabled && settings.autoScan) {
-          scanPage();
-        }
-      });
-    }
-  });
+  // Only scan/translate on load when auto-translate is enabled for this domain.
+  checkAutoTranslate();
 
 })();

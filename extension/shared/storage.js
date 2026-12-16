@@ -67,30 +67,6 @@ var StorageManager = {
   },
 
   /**
-   * Get generated keys for a domain.
-   * Keys are stored as: { domainKeys: { "domain.com": { key: "original text", ... } } }
-   */
-  getDomainKeys: function(domain) {
-    return this.get(STORAGE_KEYS.domainKeys).then(function(allKeys) {
-      if (!allKeys || !allKeys[domain]) {
-        return {};
-      }
-      return allKeys[domain];
-    });
-  },
-
-  /**
-   * Store generated keys for a domain.
-   */
-  setDomainKeys: function(domain, keys) {
-    return this.get(STORAGE_KEYS.domainKeys).then(function(allKeys) {
-      allKeys = allKeys || {};
-      allKeys[domain] = keys;
-      return StorageManager.set(STORAGE_KEYS.domainKeys, allKeys);
-    });
-  },
-
-  /**
    * Get auto-translate config for a domain.
    * Returns { language, enabled } or null if not configured.
    */

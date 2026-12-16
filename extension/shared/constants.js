@@ -6,14 +6,12 @@ var STORAGE_KEYS = {
   translations: 'translations',
   settings: 'settings',
   activeLanguage: 'activeLanguage',
-  domainKeys: 'domainKeys',
   autoTranslate: 'autoTranslate'
 };
 
 // Default extension settings
 var DEFAULT_SETTINGS = {
-  enabled: true,
-  autoScan: true
+  enabled: true
 };
 
 // HTML tags whose descendants should be skipped during DOM scanning
